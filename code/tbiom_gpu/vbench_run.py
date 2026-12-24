@@ -17,8 +17,12 @@ def main():
     from vbench.background_consistency import background_consistency
     from vbench.motion_smoothness import MotionSmoothness
 
-    dino = torch.hub.load("facebookresearch/dino:main", "dino_vitb16").cuda().eval()
-    cmodel, preprocess = openai_clip.load("ViT-B/32", device="cuda")
+    dino = torch.hub.load("/weights/torch/hub/facebookresearch_dino_main", "dino_vitb16",
+                          source="local", pretrained=False)
+    checkpoint = "/weights/torch/hub/checkpoints/dino_vitbase16_pretrain.pth"
+    dino.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=True))
+    dino = dino.cuda().eval()
+    cmodel, preprocess = openai_clip.load("/weights/clip/ViT-B-32.pt", device="cuda")
     motion = MotionSmoothness(str(CODE / "vbench/third_party/amt/cfgs/AMT-S.yaml"),
                               str(C.WEIGHTS / "amt-s.pth"), "cuda")
 

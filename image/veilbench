@@ -20,7 +20,7 @@ say() { echo "[veilbench] $*"; }
 die() { echo "[veilbench] ERROR: $*" >&2; exit 1; }
 usage() {
 cat <<'EOF'
-veilbench fetch                                  models into /weights (about 20 GB, once)
+veilbench fetch                                  download all models into /weights (once)
 veilbench build SET ...                          clips into /bench/<set>/clips_81f, from the datasets under /data
 veilbench score SET ... [--stages "..."] [--work DIR]
     Your anonymized videos: /videos/<set>/<clip>.mp4 (or <clip>_anonymized.mp4), one per clip of /bench/<set>/clips_81f.
@@ -37,12 +37,14 @@ EOF
 # a home folder laid out like the cluster's: code where the scripts look for it, caches pointing into /weights
 make_home() {  # $1 = folder
   local H=$1
-  mkdir -p "$H/.cache" /weights/huggingface /weights/insightface /weights/deepface 2>/dev/null
+  mkdir -p "$H/.cache"
   ln -sfn /weights/huggingface "$H/.cache/huggingface"
   ln -sfn /weights/insightface "$H/.insightface"
   ln -sfn /weights/deepface "$H/.deepface"
-  ln -sfn /opt/caches/torch "$H/.cache/torch"
-  ln -sfn /opt/caches/clip "$H/.cache/clip"
+  ln -sfn /weights/torch "$H/.cache/torch"
+  ln -sfn /weights/clip "$H/.cache/clip"
+  export HF_HOME=/weights/huggingface HF_HUB_CACHE=/weights/huggingface/hub
+  export HF_MODULES_CACHE="$H/.cache/hf_modules" TORCH_HOME=/weights/torch
   ln -sfn $C/tbiom_gpu "$H/tbiom_gpu"
   ln -sfn $C/home/ssim_outside.py "$H/ssim_outside.py"
   ln -sfn $C/home/attributes_check.py "$H/attributes_check.py"
@@ -56,15 +58,11 @@ help|-h|--help) usage; exit 0 ;;
 versions) cat $A/BUILD_INFO; exit 0 ;;
 fetch)
   [ -d /weights ] && [ -w /weights ] || die "mount a writable folder of yours at /weights"
-  T=$(mktemp -d); make_home "$T"
-  HOME=$T /opt/envs/a2/bin/python $A/image/fetch_weights.py; rc=$?
-  say "DeepFace age/gender/race and RetinaFace models (DeepFace downloads them itself)"
-  HOME=$T /opt/envs/anonnet/bin/python -c "
-import numpy as np
-from deepface import DeepFace
-DeepFace.analyze(np.zeros((224, 224, 3), np.uint8), actions=['age', 'gender', 'race'], enforce_detection=False, detector_backend='retinaface')
-print('DeepFace models ready')" || rc=1
-  rm -rf "$T"; [ $rc = 0 ] && say "all models in place" || say "some downloads failed: see above"; exit $rc ;;
+  mkdir -p /weights/{huggingface,insightface,deepface,torch,clip} || exit 1
+  HOME=$(mktemp -d) || exit 1
+  export HOME
+  make_home "$HOME"
+  bash "$A/image/download_models.sh" ;;
 build)
   [ $# -gt 0 ] || { usage; exit 1; }
   [ -d /bench ] && [ -w /bench ] || die "mount a writable folder at /bench (the clips go there)"
@@ -86,7 +84,8 @@ done
 [ ${#SETS[@]} -gt 0 ] || { usage; exit 1; }
 for x in $ONLY; do case " $STAGES_256 $STAGES_SET " in *" $x "*) ;; *) die "unknown stage '$x' (stages: $STAGES_256)";; esac; done
 for d in /weights /bench /videos; do [ -d $d ] || die "mount $d (see: veilbench help)"; done
-[ -f /weights/adaface_ir101_ms1mv3.ckpt ] || die "no models in /weights: run 'veilbench fetch' first"
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1
+/opt/envs/a2/bin/python "$A/image/check_weights.py" || die "incomplete cache: run 'veilbench fetch' on a connected machine"
 mkdir -p /out "$WORK" || die "cannot write to /out"
 
 export R=$WORK/R; H=$WORK/home; W=$R/anon2v3

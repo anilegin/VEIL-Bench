@@ -50,24 +50,40 @@ VEIL-Bench uses seven sets. Videos are not redistributed: the included manifests
 
 All evaluation weights are public; no Hugging Face account or token is required.
 
-## 1. Build the image and fetch evaluation models
+## 1. Prepare the image and weights on a connected machine
 
-Docker downloads MediaPipe automatically. Allow enough disk space for the roughly 30 GB image and intermediate build layers.
-
-From the repository root:
+Build the software image and download the evaluation weights separately. The download runs on CPU and requires no GPU.
 
 ```bash
 docker build -t veilbench .
 
-W=/path/to/veilbench-weights
-mkdir -p "$W"
-docker run --rm --user "$(id -u):$(id -g)" \
-  -v "$W:/weights" veilbench fetch
+W="$HOME/veilbench-weights"
+bash download_weights.sh "$W"
 ```
 
-This is a one-time setup. Existing files in the weights directory are reused.
+The script runs `veilbench fetch` inside the image. Set `VEILBENCH_IMAGE` to use a different local image tag. Run the same command again after an interrupted download to reuse cached files.
+
+The cache includes AdaFace, MagFace, InsightFace buffalo_l, 6DRepNet, MediaPipe, Q-Align, DeepFace age, gender and race models, RetinaFace, DINO ViT-B/16, CLIP ViT-B/32 and AMT-S. It also contains DINO source code and the Q-Align configuration and code.
+
+To transfer the image and weights to a disconnected machine, create two archives:
+
+```bash
+docker save veilbench -o veilbench.tar
+tar -cf veilbench-weights.tar -C "$W" .
+```
+
+Copy both archives to the GPU host. The weights archive preserves the Hugging Face symlinks and the hidden `.veilbench-models` manifest. For Docker, load the image and extract the weights:
+
+```bash
+docker load -i veilbench.tar
+W="$HOME/veilbench-weights"
+mkdir -p "$W"
+tar -xf veilbench-weights.tar -C "$W"
+```
 
 ## 2. Build the benchmark clips
+
+Prepare clips on a connected machine if using `pexels`, which downloads source videos. Transfer the resulting benchmark directory and anonymized videos to the GPU host or use shared storage.
 
 Place or link your downloaded datasets below one directory using this layout:
 
@@ -106,15 +122,17 @@ VIDEOS/<set>/<clip>.mp4
 
 VEIL-Bench also accepts `VIDEOS/<set>/<clip>_anonymized.mp4`.
 
-## 4. Score anonymized videos
+## 4. Score anonymized videos offline
+
+Set `W` and `B` to the absolute paths of the weights and benchmark directories on the GPU host. Scoring checks the cached files against the manifest before starting. Docker disables networking for this run.
 
 ```bash
 VIDEOS=/path/to/anonymized-videos
 OUT=/path/to/veilbench-results
 mkdir -p "$OUT"
 
-docker run --rm --gpus all --user "$(id -u):$(id -g)" \
-  -v "$W:/weights" \
+docker run --rm --network none --gpus all --user "$(id -u):$(id -g)" \
+  -v "$W:/weights:ro" \
   -v "$B:/bench:ro" \
   -v "$VIDEOS:/videos:ro" \
   -v "$OUT:/out" \
@@ -123,7 +141,7 @@ docker run --rm --gpus all --user "$(id -u):$(id -g)" \
 
 Results are written to `$OUT/<set>/`. Your submitted method appears as `ours` or `swaps` in the generated tables; `original` denotes the unchanged source clips.
 
-A complete evaluation takes several hours. Work is cached in `$OUT/_work`, so the same command can resume an interrupted run. To run selected measurements only, pass `--stages "..."`; run `veilbench help` for the available stages.
+A complete evaluation takes several hours. Work is cached in `$OUT/_work`, so the same command can resume an interrupted run. To run selected measurements only, pass `--stages "..."`. Run `docker run --rm veilbench help` for the available stages.
 
 ## Outputs
 
@@ -142,20 +160,19 @@ A complete evaluation takes several hours. Work is cached in `$OUT/_work`, so th
 
 ## Run with Apptainer
 
-Build an Apptainer image from the local Docker image:
+Convert the Docker archive from step 1 to an Apptainer image:
 
 ```bash
-docker save veilbench -o veilbench.tar
 apptainer build veilbench.sif docker-archive://veilbench.tar
 ```
 
-Run the same evaluation with NVIDIA support:
+Transfer the SIF and weights archive to the GPU host. Extract the weights as in step 1 and set the paths from steps 2–4.
 
 ```bash
 apptainer run --nv \
-  -B "$W:/weights" \
-  -B "$B:/bench" \
-  -B "$VIDEOS:/videos" \
+  -B "$W:/weights:ro" \
+  -B "$B:/bench:ro" \
+  -B "$VIDEOS:/videos:ro" \
   -B "$OUT:/out" \
   veilbench.sif score 256
 ```
@@ -166,7 +183,7 @@ apptainer run --nv \
 - `code/` contains the evaluation scripts used for the paper.
 - `envs/` pins the separate Python environments required by the evaluation stages.
 - The original evaluation used MediaPipe 0.10.14. This build uses 0.10.15 from PyPI. Face landmark measurements may differ between versions.
-- `image/` contains the `veilbench` command, benchmark clip builder, and model downloader.
+- `download_weights.sh` runs the model downloader in `image/download_models.sh`.
 
 ## Citation
 

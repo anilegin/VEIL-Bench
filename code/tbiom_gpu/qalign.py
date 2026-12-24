@@ -14,7 +14,7 @@ def main():
     from transformers import AutoModelForCausalLM
 
     model = AutoModelForCausalLM.from_pretrained(
-        "q-future/one-align", trust_remote_code=True, attn_implementation="eager",
+        "q-future/one-align", local_files_only=True, trust_remote_code=True, attn_implementation="eager",
         torch_dtype=torch.float16, device_map={"": "cuda:0"}).eval()
 
     def one(key):

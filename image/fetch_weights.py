@@ -9,7 +9,7 @@ All of them are public; no account or token is needed. Sources are the ones the 
   InsightFace buffalo_l       InsightFace's own downloader                  -> insightface/
   DeepFace age/gender/race + RetinaFace: DeepFace's own downloader, run in the anonnet env by `veilbench fetch`
 Sizes are checked against the cluster's copies."""
-import os, sys, urllib.request
+import json, os, sys, urllib.request
 from pathlib import Path
 
 W = Path("/weights")
@@ -26,7 +26,7 @@ FILES = [  # name, url, size of the cluster's copy (None: not recorded)
 
 def get(name, url, size):
     dest = W / name
-    if dest.exists() and (size is None or dest.stat().st_size == size):
+    if dest.is_file() and dest.stat().st_size and (size is None or dest.stat().st_size == size):
         print(f"  have {name}")
         return True
     part = dest.with_name(name + ".part")
@@ -48,7 +48,7 @@ def get(name, url, size):
             print(f"  FAILED {name}: got a web page instead of the file (Google Drive limit?). Download it by hand from\n"
                   f"  {url}\n  and put it in your weights folder as {name}")
             return False
-    if size and part.stat().st_size != size:
+    if not part.stat().st_size or (size and part.stat().st_size != size):
         n = part.stat().st_size
         part.unlink()
         print(f"  FAILED {name}: {n} bytes, the cluster's copy has {size}")
@@ -63,9 +63,20 @@ ok = all([get(*f) for f in FILES])
 
 print("== Q-Align (q-future/one-align), about 16 GB", flush=True)
 from huggingface_hub import snapshot_download
-print("  ", snapshot_download("q-future/one-align"))
+snapshot = Path(snapshot_download("q-future/one-align", cache_dir=W / "huggingface/hub"))
+print("  ", snapshot)
+index = json.loads((snapshot / "pytorch_model.bin.index.json").read_text())
+required = set(index["weight_map"].values())
+if not required:
+    sys.exit("Q-Align weight index is empty")
+required.update(["config.json", "modeling_mplug_owl2.py", "tokenizer.model",
+                 "tokenizer_config.json", "preprocessor_config.json"])
+for name in sorted(required):
+    path = snapshot / name
+    if not path.is_file() or not path.stat().st_size:
+        sys.exit(f"Missing or empty Q-Align file: {path}")
 
 print("== InsightFace buffalo_l", flush=True)
 from insightface.utils.storage import ensure_available
-print("  ", ensure_available("models", "buffalo_l", root="~/.insightface"))
+print("  ", ensure_available("models", "buffalo_l", root=str(W / "insightface")))
 sys.exit(0 if ok else 1)

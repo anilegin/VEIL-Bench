@@ -1,6 +1,6 @@
 # VEIL-Bench evaluation: scores anonymized videos with the paper's measurements, on the paper's clips.
 # Build:  docker build -t veilbench .      (about 30 GB: five Python environments; models are not inside, see README.md)
-#   code/    the cluster's evaluation scripts, unchanged
+#   code/    evaluation scripts
 #   sets/    the frozen clip lists of the seven sets (no video: users cut the clips from their own dataset copies)
 #   envs/    the five environments the scripts run in, versions from the cluster's pip freeze
 #   image/   new: the veilbench command, the clip builder, the model download
@@ -29,8 +29,8 @@ RUN uv pip install --python /opt/envs/env_qalign/bin/python --no-deps -r /opt/ve
 RUN uv pip install --python /opt/envs/vbench/bin/python --no-deps -r /opt/veilbench/envs/vbench.lock
 RUN uv pip install --python /opt/envs/anonnet/bin/python --no-deps -r /opt/veilbench/envs/anonnet.lock
 RUN uv pip install --python /opt/envs/vbench/bin/python --no-deps --target /opt/extra_vbench -r /opt/veilbench/envs/extra_vbench.txt
-RUN /opt/envs/bench/bin/python -c "import mediapipe as mp; print('mediapipe', mp.__version__); \
-mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, refine_landmarks=True); mesh.close()"
+COPY image/mediapipe_assets.py /opt/veilbench/image/
+RUN /opt/envs/bench/bin/python /opt/veilbench/image/mediapipe_assets.py strip
 # Apptainer --nv puts the GPU driver in /.singularity.d/libs; the scripts add every site-packages/nvidia/*/lib to the
 # library path, so one more such folder points there (absent under Docker, where the scripts skip it). Needed by Q-Align.
 RUN for e in a2 bench env_qalign vbench anonnet; do \
@@ -44,20 +44,12 @@ RUN set -e; for x in "VBench https://github.com/Vchitect/VBench.git $VBENCH_COMM
       set -- $x; git init -q /opt/$1; git -C /opt/$1 fetch -q --depth 1 $2 $3; git -C /opt/$1 checkout -q FETCH_HEAD; \
       echo "$1 $(git -C /opt/$1 rev-parse HEAD)"; done
 
-# ---- models with permissive licences that the libraries would download at run time: kept in the image ----
-#   DINO ViT-B/16 via torch.hub (VBench subject consistency and the DINO step), CLIP ViT-B/32 (VBench background)
-RUN TORCH_HOME=/opt/caches/torch /opt/envs/vbench/bin/python -c \
-      "import torch; torch.hub.load('facebookresearch/dino:main', 'dino_vitb16', trust_repo=True)" \
- && PYTHONPATH=/opt/extra_vbench /opt/envs/vbench/bin/python -c \
-      "import clip; clip.load('ViT-B/32', device='cpu', download_root='/opt/caches/clip')"
-
 COPY code/ /opt/veilbench/code/
 COPY sets/ /opt/veilbench/sets/
 COPY image/ /opt/veilbench/image/
 RUN chmod +x /opt/veilbench/image/veilbench /opt/veilbench/image/shim/conda /opt/veilbench/code/*/*.sh \
  && ln -s /opt/veilbench/image/veilbench /usr/local/bin/veilbench \
- && mkdir -p /weights /bench /videos /out /data && chmod 777 /weights /bench /out \
- && chmod -R a+rX /opt/caches
+ && mkdir -p /weights /bench /videos /out /data && chmod 777 /weights /bench /out
 
 # ---- import checks (no GPU needed) and a record of what is inside ----
 RUN set -e; I=/opt/veilbench/BUILD_INFO; export HOME=/tmp/check; mkdir -p $HOME; \

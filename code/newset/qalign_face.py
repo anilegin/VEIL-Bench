@@ -45,7 +45,7 @@ def load_scorer():
         return lambda imgs, task: float(np.mean([cv2.Laplacian(np.array(i), cv2.CV_32F).std() for i in imgs]))
     import torch
     from transformers import AutoModelForCausalLM
-    model = AutoModelForCausalLM.from_pretrained("q-future/one-align", trust_remote_code=True, attn_implementation="eager",
+    model = AutoModelForCausalLM.from_pretrained("q-future/one-align", local_files_only=True, trust_remote_code=True, attn_implementation="eager",
                                                  torch_dtype=torch.float16, device_map={"": "cuda:0"}).eval()
     return lambda imgs, task: float(model.score(imgs, task_=task, input_="image").float().mean())
 
