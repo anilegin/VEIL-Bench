@@ -1,0 +1,50 @@
+name: VEIL-Bench Docker Image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Check MediaPipe archive
+        run: |
+          if [[ ! -s vendor/mediapipe_0.10.14_bench.tar.gz ]]; then
+            echo "::error::Missing MediaPipe archive. See vendor/README.txt."
+            exit 1
+          fi
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          docker image prune -af
+          df -h
+
+      - name: Login to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io \
+            -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and publish
+        run: |
+          docker buildx build \
+            --platform linux/amd64 \
+            --provenance=false \
+            --label org.opencontainers.image.source="${{ github.server_url }}/${{ github.repository }}" \
+            --tag ghcr.io/anilegin/veil-bench:latest \
+            --tag ghcr.io/anilegin/veil-bench:sha-${{ github.sha }} \
+            --push \
+            .
