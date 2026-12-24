@@ -1,4 +1,5 @@
-<h1 align="center">VEIL-Bench: Standardized Evaluation for Video Face Anonymization</h1>
+<h1 align="center">AnonNET2: Robust Video Face Anonymization with Standardized Privacy Evaluation</h1>
+<h2 align="center">VEIL-Bench</h2>
 
 <p align="center">
   <a href="https://anilegin.github.io/anonnet2-project-website/assets/paper/AnonNET2.pdf"><img src="https://img.shields.io/badge/Paper-AnonNET2-red" alt="AnonNET2 paper"></a>
@@ -24,7 +25,7 @@
 
 **VEIL-Bench** evaluates how well a video face anonymization method hides a person's identity while preserving facial motion, visual quality, and the surrounding scene. It compares your anonymized videos with the original clips across seven benchmark sets.
 
-The benchmark follows the protocol in [*AnonNET2: Robust Video Face Anonymization with Standardized Privacy Evaluation*](https://anilegin.github.io/anonnet2-project-website/assets/paper/AnonNET2.pdf). You can evaluate any method. The paper's anonymization pipeline is available in [AnonNET2](https://github.com/aryank2804/AnonNET2).
+We introduced VEIL-Bench in the [AnonNET2 paper](https://anilegin.github.io/anonnet2-project-website/assets/paper/AnonNET2.pdf) and used it to compare video face anonymization methods. You can use the same clips and metrics to evaluate your own method or try the [AnonNET2 pipeline](https://github.com/aryank2804/AnonNET2).
 
 [Metrics](#evaluation-metrics) · [Benchmark sets](#benchmark-sets) · [Setup](#1-prepare-the-image-and-weights-on-a-connected-machine) · [Scoring](#4-score-anonymized-videos) · [Apptainer](#run-with-apptainer) · [Citation](#citation)
 
