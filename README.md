@@ -22,25 +22,58 @@
   <img src="./assets/BITS_Pilani-Logo.svg.webp" alt="Birla Institute of Technology and Science, Pilani" height="50">
 </p>
 
-**VEIL-Bench** evaluates video face anonymization methods using the protocol introduced in *AnonNET2: Robust Video Face Anonymization with Standardized Privacy Evaluation*. You can score videos from any anonymization method.
+**VEIL-Bench** evaluates how well a video face anonymization method hides a person's identity while preserving facial motion, visual quality, and the surrounding scene. It compares your anonymized videos with the original clips across seven benchmark sets.
 
-For the anonymization pipeline described in the paper, see [AnonNET2 on GitHub](https://github.com/aryank2804/AnonNET2).
+The benchmark follows the protocol in [*AnonNET2: Robust Video Face Anonymization with Standardized Privacy Evaluation*](https://anilegin.github.io/anonnet2-project-website/assets/paper/AnonNET2.pdf). You can evaluate any method. The paper's anonymization pipeline is available in [AnonNET2](https://github.com/aryank2804/AnonNET2).
 
-VEIL-Bench measures re-identification privacy, identity consistency, pose and expression preservation, mouth and eye motion, gaze, background preservation, temporal stability, perceptual quality, and demographic-attribute preservation. The Docker image packages the frozen evaluation code and environments used for the paper.
+[Metrics](#evaluation-metrics) · [Benchmark sets](#benchmark-sets) · [Setup](#1-prepare-the-image-and-weights-on-a-connected-machine) · [Scoring](#4-score-anonymized-videos) · [Apptainer](#run-with-apptainer) · [Citation](#citation)
+
+## Evaluation metrics
+
+### Privacy and identity
+
+| Category | What VEIL-Bench measures | Sets | Output |
+|---|---|---|---|
+| Re-identification | AdaFace and MagFace match anonymized clips against original gallery videos. Reports rank-1 and rank-5 accuracy, equal error rate (EER), and true accept rate at 1% false accept rate. | `256`, `side`, `mead` | `privacy.txt` |
+| Top-k identification | How often the correct identity appears among the top 1, 5, 10, or 20 matches. | `256`, `side`, `mead` | `topk.txt` |
+| Privacy under three attacks | T1 compares average face embeddings, T2 uses the strongest frame match, and T3a uses a gallery from another session. | `256` | `report.txt` |
+| Identity consistency | Cosine similarity between faces within the same output clip, including adjacent frames, the 5th percentile, and the worst frame. | All seven | `report.txt` |
+| Missed anonymization | Percentage of apparently untouched frames and clips with consecutive untouched frames, estimated from changes inside and outside the face. | All seven | `videonative.txt` |
+
+Lower identification accuracy and higher EER indicate stronger privacy against the tested recognizers. High identity consistency means the output face stays stable across frames. Read it alongside re-identification scores to see whether that face still matches the original person.
+
+### Preservation and visual quality
+
+These measurements run on all seven sets.
+
+| Category | Measurements | How to read them | Output |
+|---|---|---|---|
+| Head pose and expression | 6DRepNet yaw, pitch, and roll errors, plus MediaPipe expression error | Lower error means closer agreement with the original. | `report.txt` |
+| Mouth, eyes, and gaze | Mouth and eye motion correlations, mouth opening difference, and gaze difference | Correlations near 1 and differences near 0 indicate closer tracking. | `quality.txt` |
+| Background | Structural similarity (SSIM) and peak signal-to-noise ratio (PSNR) outside the face | Higher values indicate closer agreement. SSIM of 1 means identical regions. | `ssim_outside.txt`, `quality.txt` |
+| Facial attributes | Agreement between DeepFace estimates of age, gender, and ethnicity before and after anonymization | These are model estimates. Compare agreement and age differences across clips. | `attributes.txt` |
+| Temporal stability | Face flicker, motion-compensated warping error, and changes between consecutive frames | Lower warping error indicates steadier motion. A flicker ratio above 1 means more flicker than the original. | `warp.txt`, `videonative.txt`, `quality.txt` |
+| Video consistency | VBench subject consistency, background consistency, motion smoothness, and DINO inter-frame distance | Higher VBench scores indicate greater consistency or smoothness. DINO distance measures change between frames. | `report.txt` |
+| Perceptual quality | Q-Align quality and aesthetics on eight sampled frames, scored separately for full frames and face crops | Higher scores indicate better predicted quality or aesthetics. | `report.txt`, `qalign_face.txt` |
+| Face quality | AdaFace feature norm, MagFace magnitude, and sharpness relative to the original | Higher recognition quality scores indicate clearer faces. A sharpness ratio of 1 matches the original. | `face_quality.txt`, `quality.txt` |
+
+Use `stratify.txt` to compare results by head angle, face size, gender, ethnicity, and age. For `256`, the `privacy_utility_*.pdf` plots compare privacy with face quality and other measures of preservation.
 
 ## Benchmark sets
 
-VEIL-Bench uses seven sets. Videos are not redistributed: the included manifests and clip lists let you reproduce the benchmark clips from your own copies of the source datasets.
+The seven sets contain **800 evaluation clips** plus reference gallery clips. The included manifests and clip lists let you recreate the selections from the source datasets.
 
-| Set | Clips | Source dataset |
+| Set | Evaluation clips | Source dataset |
 |---|---:|---|
-| `256` | 256, plus gallery | VoxCeleb2 development and test sets |
-| `side` | 48, plus gallery | VoxCeleb2 test set |
-| `mead` | 96, plus gallery | MEAD |
+| `256` | 256 | VoxCeleb2 development and test sets |
+| `side` | 48 | VoxCeleb2 test set |
+| `mead` | 96 | MEAD |
 | `ava` | 150 | AVA-ActiveSpeaker validation set |
 | `hdtf` | 50 | [HDTF](https://github.com/MRzzm/HDTF) |
 | `pexels` | 100 | Pexels videos listed by HumanVid; downloaded automatically |
 | `tiktok` | 100 | HDNet TikTok dataset |
+
+The clip builder also prepares original gallery videos for `256`, `side`, and `mead`. Keep these in the benchmark directory for re-identification. Only the evaluation clips listed in [run256.txt](sets/256/run256.txt) or each other set's `list.txt` need anonymized counterparts.
 
 ## Requirements
 
@@ -52,11 +85,22 @@ All evaluation weights are public; no Hugging Face account or token is required.
 
 ## 1. Prepare the image and weights on a connected machine
 
-Build the software image and download the evaluation weights separately. The download runs on CPU and requires no GPU.
+From the repository root, build the image locally or pull the published image from GitHub Container Registry.
 
 ```bash
 docker build -t veilbench .
+```
 
+To use the published image instead, run these commands to give it the same local tag used throughout this guide.
+
+```bash
+docker pull ghcr.io/anilegin/veil-bench:latest
+docker tag ghcr.io/anilegin/veil-bench:latest veilbench
+```
+
+For a GPU host without internet access, download the evaluation weights in advance. This step runs on CPU. On a connected GPU host, you can skip it and let the first scoring run fill the cache.
+
+```bash
 W="$HOME/veilbench-weights"
 bash download_weights.sh "$W"
 ```
@@ -114,7 +158,7 @@ HDTF is distributed as YouTube links with timestamps and face windows. Download 
 
 ## 3. Run your anonymization method
 
-Process every file in `$B/<set>/clips_81f` with the method you want to evaluate. Preserve the input resolution and frame count, and write each result as:
+Process the listed evaluation clips in `$B/<set>/clips_81f` with your anonymization method. Preserve the input resolution and frame count. Save each result using the original clip name under your output directory.
 
 ```text
 VIDEOS/<set>/<clip>.mp4
@@ -122,17 +166,19 @@ VIDEOS/<set>/<clip>.mp4
 
 VEIL-Bench also accepts `VIDEOS/<set>/<clip>_anonymized.mp4`.
 
-## 4. Score anonymized videos offline
+## 4. Score anonymized videos
 
-Set `W` and `B` to the absolute paths of the weights and benchmark directories on the GPU host. Scoring checks the cached files against the manifest before starting. Docker disables networking for this run.
+Scoring uses the cached models first. If the cache is incomplete, VEIL-Bench tries to download the missing files and retries once after five seconds. If the download fails, scoring stops with an error. For a disconnected GPU host, transfer the complete cache from step 1.
 
 ```bash
+W="$HOME/veilbench-weights"
+B=/path/to/veilbench-data
 VIDEOS=/path/to/anonymized-videos
 OUT=/path/to/veilbench-results
-mkdir -p "$OUT"
+mkdir -p "$W" "$OUT"
 
-docker run --rm --network none --gpus all --user "$(id -u):$(id -g)" \
-  -v "$W:/weights:ro" \
+docker run --rm --gpus all --user "$(id -u):$(id -g)" \
+  -v "$W:/weights" \
   -v "$B:/bench:ro" \
   -v "$VIDEOS:/videos:ro" \
   -v "$OUT:/out" \
@@ -143,20 +189,7 @@ Results are written to `$OUT/<set>/`. Your submitted method appears as `ours` or
 
 A complete evaluation takes several hours. Work is cached in `$OUT/_work`, so the same command can resume an interrupted run. To run selected measurements only, pass `--stages "..."`. Run `docker run --rm veilbench help` for the available stages.
 
-## Outputs
-
-| File | Contents |
-|---|---|
-| `privacy.txt` | AdaFace and MagFace rank-1 identification and EER for `256`, `side`, and `mead` |
-| `report.txt` | T1/T2/T3a privacy, identity consistency, pose and expression error, Q-Align, and VBench |
-| `topk.txt` | Rank-1/5/10/20 identification for `256`, `side`, and `mead` |
-| `quality.txt` | Mouth and eye motion, gaze, head pose, background, sharpness, and flicker |
-| `ssim_outside.txt` | SSIM and PSNR outside the face region |
-| `attributes.txt` | DeepFace age, gender, and ethnicity preservation |
-| `videonative.txt`, `warp.txt` | Untouched frames, flicker, and warping error |
-| `face_quality.txt`, `qalign_face.txt` | Face-region quality measurements |
-| `stratify.txt` | Results stratified by head angle, face size, gender, ethnicity, and age |
-| `privacy_utility_*.pdf` | Privacy–utility plots for the `256` set |
+For a first run, replace the set list with `256 --stages "quality ssim"` to check facial motion and background preservation. See [evaluation metrics](#evaluation-metrics) for the corresponding output files.
 
 ## Run with Apptainer
 
@@ -170,7 +203,7 @@ Transfer the SIF and weights archive to the GPU host. Extract the weights as in 
 
 ```bash
 apptainer run --nv \
-  -B "$W:/weights:ro" \
+  -B "$W:/weights" \
   -B "$B:/bench:ro" \
   -B "$VIDEOS:/videos:ro" \
   -B "$OUT:/out" \

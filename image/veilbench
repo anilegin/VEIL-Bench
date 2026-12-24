@@ -5,7 +5,7 @@
 #   score SET ... [opts]   evaluate your anonymized videos (/videos/<set>) -> /out/<set>
 #   versions               what is inside this image
 # Sets: 256 mead side ava hdtf pexels tiktok.
-# The measurements are the cluster's scripts, unchanged (code/ in the build folder). This file builds the folder
+# This file builds the folder
 # layout they expect ($R, $HOME) around your videos and runs them in the cluster's order.
 set -uo pipefail
 A=/opt/veilbench; C=$A/code; S=$A/sets
@@ -23,6 +23,7 @@ cat <<'EOF'
 veilbench fetch                                  download all models into /weights (once)
 veilbench build SET ...                          clips into /bench/<set>/clips_81f, from the datasets under /data
 veilbench score SET ... [--stages "..."] [--work DIR]
+    Uses cached models in /weights. Missing models trigger a download with one retry.
     Your anonymized videos: /videos/<set>/<clip>.mp4 (or <clip>_anonymized.mp4), one per clip of /bench/<set>/clips_81f.
     In every table your method is the row called "ours" (or "swaps"); "original" is the unchanged clip.
     Results: /out/<set>/*.txt.  Work folder (resumable; re-run the same command after a stop): /out/_work, or --work.
@@ -52,17 +53,28 @@ make_home() {  # $1 = folder
   ln -sfn /opt/MagFace "$H/MagFace"
 }
 
+fetch_models() {
+  [ -w /weights ] || die "mount a writable /weights directory to download missing models"
+  mkdir -p /weights/{huggingface,insightface,deepface,torch,clip} || return 1
+  for attempt in 1 2; do
+    bash "$A/image/download_models.sh" && return 0
+    if [ "$attempt" = 1 ]; then
+      say "Model download failed. Retrying in 5 seconds."
+      sleep 5
+    fi
+  done
+  die "Could not complete the model cache. Check the errors above or run 'veilbench fetch' on a connected machine."
+}
+
 cmd=${1:-help}; [ $# -gt 0 ] && shift
 case $cmd in
 help|-h|--help) usage; exit 0 ;;
 versions) cat $A/BUILD_INFO; exit 0 ;;
 fetch)
-  [ -d /weights ] && [ -w /weights ] || die "mount a writable folder of yours at /weights"
-  mkdir -p /weights/{huggingface,insightface,deepface,torch,clip} || exit 1
   HOME=$(mktemp -d) || exit 1
   export HOME
   make_home "$HOME"
-  bash "$A/image/download_models.sh" ;;
+  fetch_models || exit 1 ;;
 build)
   [ $# -gt 0 ] || { usage; exit 1; }
   [ -d /bench ] && [ -w /bench ] || die "mount a writable folder at /bench (the clips go there)"
@@ -84,13 +96,15 @@ done
 [ ${#SETS[@]} -gt 0 ] || { usage; exit 1; }
 for x in $ONLY; do case " $STAGES_256 $STAGES_SET " in *" $x "*) ;; *) die "unknown stage '$x' (stages: $STAGES_256)";; esac; done
 for d in /weights /bench /videos; do [ -d $d ] || die "mount $d (see: veilbench help)"; done
-export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1
-/opt/envs/a2/bin/python "$A/image/check_weights.py" || die "incomplete cache: run 'veilbench fetch' on a connected machine"
 mkdir -p /out "$WORK" || die "cannot write to /out"
 
 export R=$WORK/R; H=$WORK/home; W=$R/anon2v3
 mkdir -p "$R"/{envs,weights,veilbench,tbiom/weights,tbiom/code,tbiom/extra_qalign,veilv3,anon2v3/sets} "$H"
 make_home "$H"; export HOME=$H
+if ! /opt/envs/a2/bin/python "$A/image/check_weights.py"; then
+  say "Checking existing models and downloading missing files into /weights."
+  fetch_models || exit 1
+fi
 export PATH=$A/image/shim:$PATH
 for e in a2 bench env_qalign vbench anonnet; do ln -sfn /opt/envs/$e "$R/envs/$e"; done
 ln -sfn /weights/adaface_ir101_ms1mv3.ckpt "$R/weights/adaface_ir101_ms1mv3.ckpt"

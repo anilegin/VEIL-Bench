@@ -63,18 +63,30 @@ ok = all([get(*f) for f in FILES])
 
 print("== Q-Align (q-future/one-align), about 16 GB", flush=True)
 from huggingface_hub import snapshot_download
-snapshot = Path(snapshot_download("q-future/one-align", cache_dir=W / "huggingface/hub"))
+from huggingface_hub.errors import LocalEntryNotFoundError
+
+
+def qalign_snapshot(local):
+    snapshot = Path(snapshot_download("q-future/one-align", cache_dir=W / "huggingface/hub",
+                                      local_files_only=local))
+    index = json.loads((snapshot / "pytorch_model.bin.index.json").read_text())
+    required = set(index["weight_map"].values())
+    if not required:
+        raise ValueError("Q-Align weight index is empty")
+    required.update(["config.json", "modeling_mplug_owl2.py", "tokenizer.model",
+                     "tokenizer_config.json", "preprocessor_config.json"])
+    for name in sorted(required):
+        path = snapshot / name
+        if not path.is_file() or not path.stat().st_size:
+            raise FileNotFoundError(f"Missing or empty Q-Align file: {path}")
+    return snapshot
+
+
+try:
+    snapshot = qalign_snapshot(True)
+except (LocalEntryNotFoundError, FileNotFoundError, ValueError):
+    snapshot = qalign_snapshot(False)
 print("  ", snapshot)
-index = json.loads((snapshot / "pytorch_model.bin.index.json").read_text())
-required = set(index["weight_map"].values())
-if not required:
-    sys.exit("Q-Align weight index is empty")
-required.update(["config.json", "modeling_mplug_owl2.py", "tokenizer.model",
-                 "tokenizer_config.json", "preprocessor_config.json"])
-for name in sorted(required):
-    path = snapshot / name
-    if not path.is_file() or not path.stat().st_size:
-        sys.exit(f"Missing or empty Q-Align file: {path}")
 
 print("== InsightFace buffalo_l", flush=True)
 from insightface.utils.storage import ensure_available
