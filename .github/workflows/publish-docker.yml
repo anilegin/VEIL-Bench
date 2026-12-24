@@ -15,13 +15,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Check MediaPipe archive
-        run: |
-          if [[ ! -s vendor/mediapipe_0.10.14_bench.tar.gz ]]; then
-            echo "::error::Missing MediaPipe archive. See vendor/README.txt."
-            exit 1
-          fi
-
       - name: Free runner disk space
         run: |
           sudo rm -rf /usr/share/dotnet

@@ -1,5 +1,6 @@
 # bench: pip freeze of the cluster's envs/bench, line for line (Python 3.10.20), plus setuptools/wheel from its conda list.
-# mediapipe 0.10.14 is not here: PyPI no longer has it, so the image takes it from vendor/ (copied from the cluster env).
+# Public Linux wheel replacing the cluster's MediaPipe 0.10.14.
+mediapipe==0.10.15
 --extra-index-url https://download.pytorch.org/whl/cu121
 absl-py==2.5.0
 anyio==4.14.1

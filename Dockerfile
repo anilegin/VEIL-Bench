@@ -3,7 +3,6 @@
 #   code/    the cluster's evaluation scripts, unchanged
 #   sets/    the frozen clip lists of the seven sets (no video: users cut the clips from their own dataset copies)
 #   envs/    the five environments the scripts run in, versions from the cluster's pip freeze
-#   vendor/  mediapipe 0.10.14 as installed on the cluster (PyPI no longer has it)
 #   image/   new: the veilbench command, the clip builder, the model download
 # Debian 13 like the Grid'5000 nodes: same ffmpeg (clip cutting) and the same glibc the scripts were written for.
 FROM debian:trixie
@@ -30,9 +29,8 @@ RUN uv pip install --python /opt/envs/env_qalign/bin/python --no-deps -r /opt/ve
 RUN uv pip install --python /opt/envs/vbench/bin/python --no-deps -r /opt/veilbench/envs/vbench.lock
 RUN uv pip install --python /opt/envs/anonnet/bin/python --no-deps -r /opt/veilbench/envs/anonnet.lock
 RUN uv pip install --python /opt/envs/vbench/bin/python --no-deps --target /opt/extra_vbench -r /opt/veilbench/envs/extra_vbench.txt
-COPY vendor/ /opt/veilbench/vendor/
-RUN tar -xzf /opt/veilbench/vendor/mediapipe_0.10.14_bench.tar.gz -C /opt/envs/bench/lib/python3.10/site-packages \
- && /opt/envs/bench/bin/python -c "import mediapipe; print('mediapipe', mediapipe.__version__)"
+RUN /opt/envs/bench/bin/python -c "import mediapipe as mp; print('mediapipe', mp.__version__); \
+mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, refine_landmarks=True); mesh.close()"
 # Apptainer --nv puts the GPU driver in /.singularity.d/libs; the scripts add every site-packages/nvidia/*/lib to the
 # library path, so one more such folder points there (absent under Docker, where the scripts skip it). Needed by Q-Align.
 RUN for e in a2 bench env_qalign vbench anonnet; do \

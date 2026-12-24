@@ -52,7 +52,7 @@ All evaluation weights are public; no Hugging Face account or token is required.
 
 ## 1. Build the image and fetch evaluation models
 
-Before building, place the MediaPipe archive at `vendor/mediapipe_0.10.14_bench.tar.gz` as described in [vendor/README.txt](vendor/README.txt). The Docker build and the manual GitHub Actions workflow both require this file.
+Docker downloads MediaPipe automatically. Allow enough disk space for the roughly 30 GB image and intermediate build layers.
 
 From the repository root:
 
@@ -165,7 +165,7 @@ apptainer run --nv \
 - `sets/` contains the frozen clip lists and metadata, not the source videos.
 - `code/` contains the evaluation scripts used for the paper.
 - `envs/` pins the separate Python environments required by the evaluation stages.
-- `vendor/` contains the MediaPipe 0.10.14 package copied from the original evaluation environment because that build is no longer available from PyPI.
+- The original evaluation used MediaPipe 0.10.14. This build uses 0.10.15 from PyPI. Face landmark measurements may differ between versions.
 - `image/` contains the `veilbench` command, benchmark clip builder, and model downloader.
 
 ## Citation
